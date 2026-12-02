@@ -145,6 +145,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        let rename = NSMenuItem(title: "Renomear tag do projeto…", action: #selector(renameTag), keyEquivalent: "t")
+        rename.keyEquivalentModifierMask = [.control, .option]
+        rename.target = self
+        menu.addItem(rename)
+        menu.addItem(.separator())
 
         let gapItem = NSMenuItem(title: "Espaço entre janelas", action: nil, keyEquivalent: "")
         let gapMenu = NSMenu()
@@ -166,6 +171,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
+    }
+
+    // Tag do projeto: lê a sessão ativa do iTerm2, pergunta o nome e salva em ~/.terminal-tags.
+    @objc func renameTag() {
+        let iterm = "com.googlecode.iterm2"
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: iterm).isEmpty,
+              let info = runAppleScript("""
+                tell application id "\(iterm)" to tell current session of current window
+                    return {variable named "user.tagroot", variable named "user.tag"}
+                end tell
+                """), info.numberOfItems == 2,
+              let root = info.atIndex(1)?.stringValue, !root.isEmpty else {
+            let a = NSAlert()
+            a.messageText = "Nenhum terminal com tag encontrado"
+            a.informativeText = "Abra uma janela nova do iTerm2 (ou dê Enter no terminal) e tente de novo."
+            NSApp.activate(ignoringOtherApps: true); a.runModal(); return
+        }
+        let current = info.atIndex(2)?.stringValue ?? ""
+        let folder = (root as NSString).lastPathComponent
+
+        let alert = NSAlert()
+        alert.messageText = "Tag do projeto"
+        alert.informativeText = "\(root)\nDeixe vazio para voltar a \"\(folder)\"."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = current
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Salvar")
+        alert.addButton(withTitle: "Cancelar")
+        alert.window.initialFirstResponder = field
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+
+        let name = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "\t", with: " ")
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".terminal-tags")
+        var rows = ((try? String(contentsOf: file, encoding: .utf8)) ?? "")
+            .split(separator: "\n").map(String.init)
+            .filter { !$0.hasPrefix(root + "\t") }
+        if !name.isEmpty && name != folder { rows.append(root + "\t" + name) }
+        try? (rows.isEmpty ? "" : rows.joined(separator: "\n") + "\n").write(to: file, atomically: true, encoding: .utf8)
+
+        // Atualiza na hora todas as sessões abertas desse projeto.
+        let shown = (name.isEmpty ? folder : name)
+            .replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let rootEsc = root.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        runAppleScript("""
+            tell application id "\(iterm)"
+                repeat with w in windows
+                    repeat with t in tabs of w
+                        repeat with s in sessions of t
+                            try
+                                tell s
+                                    if (variable named "user.tagroot") is "\(rootEsc)" then set variable named "user.tag" to "\(shown)"
+                                end tell
+                            end try
+                        end repeat
+                    end repeat
+                end repeat
+            end tell
+            """)
     }
 
     @objc func setGap(_ sender: NSMenuItem) {

@@ -1,0 +1,19 @@
+{
+  "Profiles": [
+    {
+      "Name": "Default (tag)",
+      "Guid": "4E2B1614-7D93-4BB5-916C-C5C3321C4B55",
+      "Dynamic Profile Parent Name": "Default",
+      "Badge Text": "\\(user.tag)",
+      "Badge Font": "Menlo-Bold",
+      "Badge Max Width": 0.3,
+      "Badge Max Height": 0.035,
+      "Badge Top Margin": 6,
+      "Badge Right Margin": 12,
+      "Badge Color": {
+        "Red Component": 1.0, "Green Component": 0.86, "Blue Component": 0.2,
+        "Alpha Component": 0.85, "Color Space": "sRGB"
+      }
+    }
+  ]
+}
